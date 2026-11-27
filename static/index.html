@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GitChecker — Surveillance des releases GitHub</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1>GitChecker</h1>
+          <p class="subtitle">Surveillance des releases GitHub &amp; téléchargement automatique</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="cron-pill" id="cronPill" title="Vérification automatique en arrière-plan">
+          <span class="status-dot dot-green" id="cronDot"></span>
+          <span id="cronText">Cron : 15 min</span>
+        </div>
+        <button class="btn btn-secondary" id="openWebhooksBtn" type="button">
+          Webhooks &amp; Paramètres
+          <span class="counter-badge" id="webhookCountBadge">0</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="tabs-bar" aria-label="Navigation principale">
+      <div class="tabs-inner">
+        <button class="tab-btn active" data-tab="repos" type="button">
+          Dépôts surveillés
+          <span class="tab-count" id="reposCountTab">0</span>
+        </button>
+        <button class="tab-btn" data-tab="explorer" type="button">
+          Explorateur <code>/saved</code>
+          <span class="tab-count" id="savedSizeTab">0 o</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- ONGLET 1 : DÉPÔTS SURVEILLÉS -->
+    <section id="tab-repos" class="tab-panel active">
+      <form class="add-card" id="addRepoForm">
+        <div class="add-row">
+          <input
+            type="text"
+            id="repoInput"
+            placeholder="Coller un dépôt GitHub (ex : https://github.com/zortos293/XSEmu ou auteur/depot)"
+            autocomplete="off"
+            required
+          />
+          <label class="checkbox-inline" title="Détecter et télécharger aussi les pre-releases">
+            <input type="checkbox" id="includePrereleasesInput" checked />
+            <span>Pre-releases</span>
+          </label>
+          <button class="btn btn-primary" type="submit" id="addRepoBtn">Ajouter</button>
+        </div>
+        <div class="form-feedback" id="addFeedback" role="status" aria-live="polite"></div>
+      </form>
+
+      <div class="toolbar">
+        <div class="toolbar-info">
+          <span id="summaryText">0 dépôt surveillé</span>
+          <span class="sep">•</span>
+          <span id="nextCheckText">Prochaine vérif : —</span>
+        </div>
+        <div class="toolbar-actions">
+          <button class="btn btn-secondary" id="checkAllBtn" type="button">Tout vérifier maintenant</button>
+        </div>
+      </div>
+
+      <div id="reposContainer" class="repos-list"></div>
+
+      <details class="logs-card">
+        <summary>Journal d'activité récent</summary>
+        <div id="logsContainer" class="logs-list"></div>
+      </details>
+    </section>
+
+    <!-- ONGLET 2 : EXPLORATEUR /saved -->
+    <section id="tab-explorer" class="tab-panel">
+      <div class="explorer-card">
+        <div class="explorer-header">
+          <div class="breadcrumbs" id="breadcrumbs"></div>
+          <div class="explorer-actions">
+            <button class="btn btn-secondary btn-sm" id="refreshExplorerBtn" type="button">Actualiser</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="file-table">
+            <thead>
+              <tr>
+                <th>Nom</th>
+                <th>Type</th>
+                <th>Taille</th>
+                <th>Modifié</th>
+                <th class="col-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="explorerBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL WEBHOOKS & PARAMÈTRES -->
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settingsTitle">Webhooks de notification &amp; Paramètres</h2>
+        <button class="icon-close" id="closeSettingsBtn" type="button" aria-label="Fermer">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <section class="modal-section">
+          <h3>Planification (Cron) &amp; Téléchargements</h3>
+          <form id="settingsForm" class="settings-grid">
+            <label class="field">
+              <span>Intervalle de vérification (minutes)</span>
+              <input type="number" id="intervalInput" min="1" max="10080" value="15" />
+            </label>
+            <label class="field">
+              <span>Token GitHub optionnel (si limite 60 req/h dépassée)</span>
+              <input type="password" id="tokenInput" placeholder="Laisser vide pour conserver l'actuel" autocomplete="off" />
+            </label>
+            <label class="checkbox-field">
+              <input type="checkbox" id="schedulerEnabledInput" checked />
+              <span>Activer la vérification automatique (cron)</span>
+            </label>
+            <label class="checkbox-field">
+              <input type="checkbox" id="autoDownloadInput" checked />
+              <span>Télécharger automatiquement les fichiers d'une nouvelle release</span>
+            </label>
+            <label class="checkbox-field">
+              <input type="checkbox" id="sourceFallbackInput" checked />
+              <span>Télécharger le .zip source si la release n'a aucun asset binaire</span>
+            </label>
+            <div class="settings-actions">
+              <button class="btn btn-secondary btn-sm" id="clearTokenBtn" type="button">Effacer le token</button>
+              <button class="btn btn-primary btn-sm" type="submit">Enregistrer</button>
+            </div>
+          </form>
+        </section>
+
+        <hr class="divider" />
+
+        <section class="modal-section">
+          <h3>Webhooks sortants (notifications nouvelle release)</h3>
+          <form id="addWebhookForm" class="webhook-form">
+            <input type="text" id="whNameInput" placeholder="Nom (ex : Discord)" required />
+            <input type="url" id="whUrlInput" placeholder="https://discord.com/api/webhooks/..." required />
+            <select id="whFormatInput">
+              <option value="auto">Format : Auto</option>
+              <option value="discord">Discord</option>
+              <option value="slack">Slack</option>
+              <option value="ntfy">ntfy</option>
+              <option value="json">JSON brut</option>
+            </select>
+            <button class="btn btn-primary btn-sm" type="submit">Ajouter</button>
+          </form>
+          <div id="webhooksList" class="webhooks-list"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL APERÇU FICHIER TEXTE -->
+  <div class="modal-backdrop hidden" id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="previewTitle">Aperçu</h2>
+        <button class="icon-close" id="closePreviewBtn" type="button" aria-label="Fermer">&times;</button>
+      </div>
+      <div class="modal-body">
+        <pre id="previewContent" class="preview-pre"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
